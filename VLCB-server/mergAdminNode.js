@@ -15,6 +15,20 @@ const REPLY_FOLLOW_GAP_MS = 0
 // variables one by one. The 400 ms overall wait is unchanged.
 const EV_BURST_GRACE_MS = 100
 
+// [KeithB 2026-12-07] fast restore. A restore sends every EV with its own NNLRN/EVLRN/NNULN.
+// For a VLCB node, events restored with reLoad false (the restore dialog) now go through
+// an ordered worker that: probes whether the module starts new events at zero, and if so
+// skips EVs that are already 0; keeps the node in learn mode for a whole event once a
+// probe shows that works; then, before the reset, reads every event back, rewrites any
+// EV that differs, and reports what could not be put right. Legacy CBUS nodes and
+// restores by event index are unchanged. false = restore exactly as before.
+const FAST_RESTORE = true
+const RESTORE_QUEUE_LOW_WATER = 20    // keep the CBUS queue short so other requests are not held up
+const RESTORE_IDLE_MS = 1500          // no new EV for this long ends the event part of a restore
+const RESTORE_CLEAR_VALID_MS = 30000  // an NNCLR this recent means every restored event is new
+const RESTORE_REPLY_MS = 1000         // wait for a read-back reply
+const RESTORE_BURST_QUIET_MS = 150    // end of an EVANS burst
+
 const REPLY_MNEMONICS = new Set([
   'PNN', 'NAME', 'PARAMS', 'PARAN', 'NVANS', 'NEVAL', 'ENRSP', 'EVANS',
   'NUMEV', 'EVNLF', 'CMDERR', 'GRSP', 'WRACK', 'NNACK', 'SD', 'ESD', 'DGN',
@@ -70,6 +84,9 @@ class cbusAdmin extends EventEmitter {
     this.replyMatchedTime = 0               // [KeithB 2026-09-20b]
     this.LastCbusMessage = null
     this.CBUS_Queue = []
+    this.restoreSessions = {}               // [KeithB 2026-12-07] fast restore, per node
+    this.restoreClearTime = {}              // [KeithB 2026-12-07] when each node was last sent NNCLR
+    this.restoreCapture = null              // [KeithB 2026-12-07] EVANS replies collected for a read-back
     this.intervalHandles.push(setInterval(this.sendCBUSIntervalFunc.bind(this), 10));
     this.awaitingNodeReset_Queue = []
     this.intervalHandles.push(setInterval(this.awaitingNodeResetIntervalFunc.bind(this), 500));
@@ -536,6 +553,7 @@ class cbusAdmin extends EventEmitter {
         this.replyMatched = true
         this.replyMatchedTime = Date.now()
       }
+      this.restoreObserve(cbusMsg)              // [KeithB 2026-12-07]
       winston.debug({message: name + `: GRID_CONNECT_RECEIVE ${JSON.stringify(cbusMsg)}`})
       //
       this.emit('nodeTraffic', {direction: 'In', json: cbusMsg});
@@ -991,6 +1009,16 @@ class cbusAdmin extends EventEmitter {
           return (r) => (r.mnemonic == "NUMEV") && (r.nodeNumber == msg.nodeNumber)
         case "NNEVN":
           return (r) => (r.mnemonic == "EVNLF") && (r.nodeNumber == msg.nodeNumber)
+        case "EVLRN": {
+          // [KeithB 2026-12-07] in a fast restore, once the node has acked an EVLRN, the next
+          // write goes as soon as its WRACK (or CMDERR) arrives; otherwise the 40 ms gap as before
+          let restoreNode = this.nodeNumberInLearnMode
+          let session = this.restoreSessions[restoreNode]
+          if ((session != undefined) && (session.stats.wrack > 0)) {
+            return (r) => ((r.mnemonic == "WRACK") || (r.mnemonic == "CMDERR")) && (r.nodeNumber == restoreNode)
+          }
+          break
+        }
         default:
       }
     } catch {}
@@ -1138,12 +1166,364 @@ class cbusAdmin extends EventEmitter {
   // we don't get any indication when the node has completed
   // so 
   //
-  reset_node(nodeNumber){
+  //reset_node(nodeNumber){
+  async reset_node(nodeNumber){
+    // [KeithB 2026-12-07] a restore in progress for this node is finished, read back and
+    // repaired before the reset, so the NNRST cannot overtake it
+    let session = this.restoreSessions[nodeNumber]
+    if (session != undefined) {
+      await session.done
+    }
     this.createNodeConfig(nodeNumber, false) // reset config as doing reset
     this.sendNNRST(nodeNumber)
     // add to queue to check when completed
     this.awaitingNodeReset_Queue.push({nodeNumber:nodeNumber, count:0})
   }
+
+  //************************************************************************ */
+  // [KeithB 2026-12-07] fast restore
+  //
+  // Only for VLCB nodes, decided from what the node reports, so every legacy CBUS
+  // node restores exactly as before. Restores by event index don't come here.
+  //
+  restoreFastPathAllowed(nodeNumber){
+    try {
+      return FAST_RESTORE && (this.nodeConfig.nodes[nodeNumber].VLCB == true)
+    } catch { return false }
+  }
+
+  //
+  // the client sends every EV of a restore as fast as it can; they are worked through
+  // in order by one worker per node
+  //
+  restoreEnqueue(nodeNumber, eventIdentifier, eventVariableIndex, eventVariableValue){
+    let session = this.restoreSessions[nodeNumber]
+    if ((session != undefined) && session.finished) {
+      // a late EV after the read-back started: taught the old way, nothing is skipped
+      this.restoreSend({nodeNumber: nodeNumber, inLearn: false, stats: {sent: 0}, learnOnce: false},
+        {eventIdentifier: eventIdentifier, index: parseInt(eventVariableIndex), value: parseInt(eventVariableValue)}, false)
+      return
+    }
+    if (session == undefined) {
+      let clearTime = this.restoreClearTime[nodeNumber]
+      let cleared = (clearTime != undefined) && (Date.now() - clearTime < RESTORE_CLEAR_VALID_MS)
+      session = {
+        nodeNumber: nodeNumber,
+        cleared: cleared,               // every event is new, so untaught EVs hold the module's fill value
+        zeroFill: cleared ? null : false,   // null = not probed yet
+        learnOnce: null,                // null = not checked yet
+        learnOnceUsed: false,
+        items: [],
+        written: {},                    // eventIdentifier -> {EV index: value} as the backup has them
+        order: [],
+        currentEvent: null,
+        evCount: 0,
+        inLearn: false,
+        running: false,
+        finished: false,
+        stats: {evs: 0, sent: 0, skipped: 0, wrack: 0, cmderr: 0, mismatched: 0, unresolved: 0, startTime: Date.now()}
+      }
+      session.done = new Promise((resolve) => { session.resolveDone = resolve })
+      this.restoreSessions[nodeNumber] = session
+      winston.info({message: name + `: restore node ${nodeNumber}: fast path, events cleared first: ${cleared}`})
+    }
+    session.items.push({eventIdentifier: eventIdentifier,
+                        index: parseInt(eventVariableIndex),
+                        value: parseInt(eventVariableValue)})
+    if (!session.running) {
+      session.running = true
+      this.restoreWorker(session)
+    }
+  }
+
+  //
+  async restoreWorker(session){
+    try {
+      while (true) {
+        if (session.items.length == 0) {
+          this.restoreCloseLearn(session)
+          let idleStart = Date.now()
+          let idleTime = this.inUnitTest ? 100 : RESTORE_IDLE_MS
+          while ((session.items.length == 0) && (Date.now() - idleStart < idleTime)) {
+            await sleep(10)
+          }
+          if (session.items.length == 0) { break }
+        }
+        while (this.CBUS_Queue.length > RESTORE_QUEUE_LOW_WATER) { await sleep(5) }
+        await this.restoreOne(session, session.items.shift())
+      }
+      await this.restoreEndEvent(session)
+      this.restoreCloseLearn(session)
+    } catch (err) {
+      winston.error({message: name + `: restoreWorker: node ${session.nodeNumber} ${err}`})
+    }
+    session.running = false
+    // the bus stays busy through the read-back, so the restore dialog's wait for a quiet
+    // bus lasts until it's done, and a reset waits on session.done anyway
+    await this.restoreFinish(session)
+  }
+
+  //
+  async restoreOne(session, item){
+    session.stats.evs++
+    if (session.written[item.eventIdentifier] == undefined) {
+      session.written[item.eventIdentifier] = {}
+      session.order.push(item.eventIdentifier)
+    }
+    session.written[item.eventIdentifier][item.index] = item.value
+    if (item.eventIdentifier != session.currentEvent) {
+      await this.restoreEndEvent(session)
+      session.currentEvent = item.eventIdentifier
+      session.evCount = 0
+    }
+    let firstOfEvent = (session.evCount == 0)
+    session.evCount++
+    if (session.zeroFill === null) {
+      // first EV of the first event: teach it the old way, then see what the
+      // module put in an EV that hasn't been taught
+      this.restoreSend(session, item, false)
+      session.zeroFill = await this.restoreProbeZeroFill(session, item)
+      winston.info({message: name + `: restore node ${session.nodeNumber}: new events start at zero: ${session.zeroFill}`})
+      return
+    }
+    if (!firstOfEvent && session.cleared && (session.zeroFill === true) && (item.value == 0)) {
+      session.stats.skipped++       // the module already holds 0 here
+      return
+    }
+    this.restoreSend(session, item, session.learnOnce !== false)
+  }
+
+  //
+  restoreSend(session, item, learnOnce){
+    let nodeNumber = session.nodeNumber
+    let eventNodeNumber = parseInt(item.eventIdentifier.substr(0, 4), 16)
+    let eventNumber = parseInt(item.eventIdentifier.substr(4, 4), 16)
+    if (learnOnce) {
+      if (!session.inLearn) {
+        this.CBUS_Queue.push(cbusLib.encodeNNLRN(nodeNumber))
+        session.inLearn = true
+      }
+      this.CBUS_Queue.push(cbusLib.encodeEVLRN(eventNodeNumber, eventNumber, item.index, item.value))
+      if (session.learnOnce === null) { session.learnOnceUsed = true }
+    } else {
+      this.restoreCloseLearn(session)
+      this.CBUS_Queue.push(cbusLib.encodeNNLRN(nodeNumber))
+      this.CBUS_Queue.push(cbusLib.encodeEVLRN(eventNodeNumber, eventNumber, item.index, item.value))
+      this.CBUS_Queue.push(cbusLib.encodeNNULN(nodeNumber))
+    }
+    this.nodeNumberInLearnMode = nodeNumber
+    session.stats.sent++
+  }
+
+  //
+  restoreCloseLearn(session){
+    if (session.inLearn) {
+      this.CBUS_Queue.push(cbusLib.encodeNNULN(session.nodeNumber))
+      session.inLearn = false
+    }
+  }
+
+  //
+  // the first event taught with one learn-mode pair is read back; if it didn't take,
+  // learn mode once per event is turned off for this node and the event is taught again
+  //
+  async restoreEndEvent(session){
+    this.restoreCloseLearn(session)
+    if ((session.learnOnce === null) && session.learnOnceUsed && (session.currentEvent != null)) {
+      let eventIdentifier = session.currentEvent
+      let wanted = session.written[eventIdentifier]
+      let indexes = Object.keys(wanted).map(Number).filter((i) => (wanted[i] != 0) || !session.cleared)
+      let check = indexes.slice(-2)     // the last EVs sent in that event
+      let ok = true
+      for (let index of check) {
+        let value = await this.restoreReadEV(session, eventIdentifier, index)
+        if (value !== wanted[index]) { ok = false }
+      }
+      session.learnOnce = ok
+      winston.info({message: name + `: restore node ${session.nodeNumber}: learn mode once per event: ${ok}`})
+      if (!ok) {
+        for (let index of Object.keys(wanted).map(Number)) {
+          this.restoreSend(session, {eventIdentifier: eventIdentifier, index: index, value: wanted[index]}, false)
+        }
+      }
+    }
+  }
+
+  //
+  // read back two EVs that haven't been taught yet: both 0 means the module starts a
+  // new event with every EV at 0
+  //
+  async restoreProbeZeroFill(session, item){
+    try {
+      if (!session.cleared) { return false }
+      let numberOfEVs = this.nodeConfig.nodes[session.nodeNumber].parameters[5]
+      let candidates = [item.index + 1, numberOfEVs].filter((i) => (i >= 1) && (i <= numberOfEVs) && (i != item.index))
+      candidates = [...new Set(candidates)]
+      if (candidates.length == 0) { return false }
+      for (let index of candidates) {
+        let value = await this.restoreReadEV(session, item.eventIdentifier, index)
+        if (value !== 0) { return false }
+      }
+      // the probe read stored these as the module's values; they still have to match the backup
+      return true
+    } catch (err) {
+      winston.error({message: name + `: restoreProbeZeroFill: ${err}`})
+      return false
+    }
+  }
+
+  //
+  async restoreDrainQueue(){
+    while (this.CBUS_Queue.length > 0) { await sleep(5) }
+    await sleep(this.inUnitTest ? 5 : 60)
+  }
+
+  //
+  // one EV, read with REQEV in learn mode; undefined if no answer
+  //
+  async restoreReadEV(session, eventIdentifier, index){
+    let values = await this.restoreRead(session, eventIdentifier, [index], false)
+    return values[index]
+  }
+
+  //
+  // read EVs back with REQEV. With burst set, asks for EV#0 and takes the burst a VLCB node
+  // sends, then reads one by one whatever didn't come; otherwise reads just the indexes given.
+  //
+  async restoreRead(session, eventIdentifier, indexes, burst){
+    let nodeNumber = session.nodeNumber
+    let eventNodeNumber = parseInt(eventIdentifier.substr(0, 4), 16)
+    let eventNumber = parseInt(eventIdentifier.substr(4, 4), 16)
+    let replyTime = this.inUnitTest ? 100 : RESTORE_REPLY_MS
+    let quietTime = this.inUnitTest ? 20 : RESTORE_BURST_QUIET_MS
+    this.restoreCloseLearn(session)
+    await this.restoreDrainQueue()
+    let capture = {eventIdentifier: eventIdentifier, values: {}, lastTime: 0}
+    this.restoreCapture = capture
+    this.nodeNumberInLearnMode = nodeNumber
+    this.CBUS_Queue.push(cbusLib.encodeNNLRN(nodeNumber))
+    if (burst) {
+      this.CBUS_Queue.push(cbusLib.encodeREQEV(eventNodeNumber, eventNumber, 0))
+      let start = Date.now()
+      while (Date.now() - start < 2 * replyTime) {
+        await sleep(5)
+        let got = Object.keys(capture.values).length
+        if ((got > 1) && (Date.now() - capture.lastTime > quietTime)) { break }
+        if ((got == 1) && (capture.values[0] != undefined) && (Date.now() - capture.lastTime > quietTime)) { break }
+      }
+    }
+    let missing = indexes.filter((i) => capture.values[i] === undefined)
+    for (let index of missing) {
+      this.CBUS_Queue.push(cbusLib.encodeREQEV(eventNodeNumber, eventNumber, index))
+    }
+    if (missing.length > 0) {
+      let start = Date.now()
+      while (true) {
+        await sleep(5)
+        if (indexes.every((i) => capture.values[i] !== undefined)) { break }
+        let last = Math.max(start, capture.lastTime)
+        if ((this.CBUS_Queue.length == 0) && (Date.now() - last > replyTime)) { break }
+      }
+    }
+    this.CBUS_Queue.push(cbusLib.encodeNNULN(nodeNumber))
+    this.restoreCapture = null
+    return capture.values
+  }
+
+  //
+  // called for every received message: collects read-back replies, counts WRACK/CMDERR
+  //
+  restoreObserve(cbusMsg){
+    try {
+      if (cbusMsg.mnemonic == 'EVANS') {
+        let capture = this.restoreCapture
+        if (capture != null) {
+          let eventIdentifier = utils.decToHex(cbusMsg.nodeNumber, 4) + utils.decToHex(cbusMsg.eventNumber, 4)
+          if (eventIdentifier == capture.eventIdentifier) {
+            capture.values[cbusMsg.eventVariableIndex] = cbusMsg.eventVariableValue
+            capture.lastTime = Date.now()
+          }
+        }
+      } else if ((cbusMsg.mnemonic == 'WRACK') || (cbusMsg.mnemonic == 'CMDERR')) {
+        let session = this.restoreSessions[cbusMsg.nodeNumber]
+        if (session != undefined) {
+          if (cbusMsg.mnemonic == 'WRACK') { session.stats.wrack++ } else { session.stats.cmderr++ }
+        }
+      }
+    } catch {}
+  }
+
+  //
+  // after the last EV: read every restored event back, rewrite the EVs that differ the
+  // old way, read those again, and report anything still wrong
+  //
+  async restoreFinish(session){
+    if (session.finished) { return }
+    session.finished = true
+    let nodeNumber = session.nodeNumber
+    try {
+      // VLCB nodes answer REQEV EV#0 with a burst when not FCU-compatible
+      this.CBUS_Queue.push(cbusLib.encodeMODE(nodeNumber, 0x11))
+      let repairs = {}
+      for (let eventIdentifier of session.order) {
+        let wanted = session.written[eventIdentifier]
+        let indexes = Object.keys(wanted).map(Number)
+        let values = await this.restoreRead(session, eventIdentifier, indexes, true)
+        let wrong = indexes.filter((i) => values[i] !== wanted[i])
+        if (wrong.length > 0) {
+          session.stats.mismatched += wrong.length
+          repairs[eventIdentifier] = wrong
+          for (let index of wrong) {
+            this.restoreSend(session, {eventIdentifier: eventIdentifier, index: index, value: wanted[index]}, false)
+          }
+        }
+      }
+      let unresolved = []
+      for (let eventIdentifier in repairs) {
+        let wanted = session.written[eventIdentifier]
+        let values = await this.restoreRead(session, eventIdentifier, repairs[eventIdentifier], false)
+        for (let index of repairs[eventIdentifier]) {
+          if (values[index] !== wanted[index]) {
+            unresolved.push(`${eventIdentifier} EV${index}`)
+          }
+        }
+      }
+      session.stats.unresolved = unresolved.length
+      // put FCU compatibility back as the layout has it
+      try {
+        if (this.connectionDetails.FCU_Compatibility == true) {
+          this.CBUS_Queue.push(cbusLib.encodeMODE(nodeNumber, 0x10))
+        }
+      } catch {}
+      await this.restoreDrainQueue()
+      let stats = session.stats
+      let seconds = ((Date.now() - stats.startTime) / 1000).toFixed(0)
+      winston.info({message: name + `: restore node ${nodeNumber}: ${session.order.length} events, ${stats.evs} EVs,`
+        + ` ${stats.sent} sent, ${stats.skipped} skipped as already 0, zeroFill ${session.zeroFill}, learnOnce ${session.learnOnce},`
+        + ` ${stats.mismatched} differed on read-back, ${stats.unresolved} still wrong, ${stats.cmderr} CMDERR, ${seconds} s`})
+      if ((unresolved.length > 0) || (stats.cmderr > 0)) {
+        let ref = nodeNumber.toString() + '-restore'
+        this.cbusErrors[ref] = {
+          eventIdentifier: ref,
+          type: 'Restore',
+          Error: unresolved.length,
+          Message: `restore: ${unresolved.length} EVs could not be written`
+            + ((unresolved.length > 0) ? ` (${unresolved.slice(0, 8).join(', ')}${(unresolved.length > 8) ? ', ...' : ''})` : '')
+            + `, ${stats.cmderr} CMDERR during restore`,
+          node: nodeNumber,
+          count: 1
+        }
+        this.emit('cbusError', this.cbusErrors)
+      }
+    } catch (err) {
+      winston.error({message: name + `: restoreFinish: node ${nodeNumber} ${err}`})
+    }
+    this.restoreLastSession = {nodeNumber: nodeNumber, zeroFill: session.zeroFill, learnOnce: session.learnOnce,
+                               events: session.order.length, stats: session.stats}
+    delete this.restoreSessions[nodeNumber]
+    session.resolveDone()
+  }
+
 
 //************************************************************************ */
 //
@@ -1384,6 +1764,7 @@ class cbusAdmin extends EventEmitter {
     winston.debug({message: name + ': delete_all_events: node ' + nodeNumber});
     this.CBUS_Queue.push(cbusLib.encodeNNLRN(nodeNumber))
     this.CBUS_Queue.push(cbusLib.encodeNNCLR(nodeNumber))
+    this.restoreClearTime[nodeNumber] = Date.now()    // [KeithB 2026-12-07]
     let timeGap = this.inUnitTest ? 1 : 500
     await sleep(timeGap); // allow a bit more time
     this.CBUS_Queue.push(cbusLib.encodeNNULN(nodeNumber))
@@ -1549,6 +1930,13 @@ class cbusAdmin extends EventEmitter {
   //
   async event_teach_by_identifier(nodeNumber, eventIdentifier, eventVariableIndex, eventVariableValue, reLoad) {
     winston.debug({message: name +': event_teach_by_identity: ' + nodeNumber + " " + eventIdentifier})
+    // [KeithB 2026-12-07] restore of a VLCB node: hand the EV to the ordered restore worker
+    if ((reLoad === false) && this.restoreFastPathAllowed(nodeNumber)) {
+      this.storeEventVariableByIdentifier(nodeNumber, eventIdentifier, eventVariableIndex, eventVariableValue)
+      this.nodeConfig.nodes[nodeNumber]['NodeModifiedTimestamp'] = Date.now()
+      this.restoreEnqueue(nodeNumber, eventIdentifier, eventVariableIndex, eventVariableValue)
+      return
+    }
     if (reLoad == undefined){ reLoad = true }
     var isNewEvent = false
     if (utils.getEventTableIndexNI(this.nodeConfig.nodes[nodeNumber], eventIdentifier) == null){
