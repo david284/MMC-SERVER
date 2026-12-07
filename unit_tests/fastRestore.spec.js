@@ -1,5 +1,5 @@
 const winston = require('./config/winston_test.js')
-winston.info({message: 'FILE: restore_KeithB.spec.js'});
+winston.info({message: 'FILE: fastRestore.spec.js'});
 const path = require('path');
 const expect = require('chai').expect;
 const cbusLib = require('cbuslibrary')
@@ -77,7 +77,7 @@ function expectTableMatches(sim, backup) {
 
 function count(sim, mnemonic) { return sim.sent.filter((m) => m.mnemonic == mnemonic).length }
 
-describe('KeithB fast restore tests', function(){
+describe('fast restore tests', function(){
   this.timeout(60000)
   let sim = null
 
@@ -103,6 +103,17 @@ describe('KeithB fast restore tests', function(){
     let totalEVs = 12 * NUM_EVS
     expect(count(sim, 'EVLRN')).to.be.lessThan(totalEVs / 2)
     expect(sim.fcuCompatible).to.equal(true)    // put back as the layout has it
+  })
+
+  it('parameter 5 not known (as after a reset): the probe asks the module for the EV count', async function () {
+    sim = simModule(config.eventBus, {nodeNumber: NODE, numberOfEVs: NUM_EVS, fill: 0})
+    setupNode(true)
+    delete node.nodeConfig.nodes[NODE].parameters[5]
+    let backup = makeBackup(6)
+    await restore(backup, {})
+    expectTableMatches(sim, backup)
+    expect(node.restoreLastSession.zeroFill).to.equal(true)
+    expect(node.restoreLastSession.stats.skipped).to.be.greaterThan(0)
   })
 
   it('module that starts new events at 0xFF: nothing skipped, table exact', async function () {
@@ -163,6 +174,19 @@ describe('KeithB fast restore tests', function(){
     await restore(backup, {clear: false})
     expectTableMatches(sim, backup)
     expect(node.restoreLastSession.stats.skipped).to.equal(0)
+  })
+
+  it('NV count not known (as after a reset): it is asked for, then the NVs are read', async function () {
+    sim = simModule(config.eventBus, {nodeNumber: NODE, numberOfEVs: NUM_EVS, numberOfNVs: 4})
+    setupNode(false)
+    delete node.nodeConfig.nodes[NODE].parameters[6]
+    await node.request_all_node_variables(NODE)
+    await utils.sleep(100)
+    while (node.CBUS_Queue.length > 0) { await utils.sleep(5) }
+    await utils.sleep(50)
+    expect(node.nodeConfig.nodes[NODE].parameters[6]).to.equal(4)
+    expect(count(sim, 'NVRD')).to.equal(4)
+    expect(node.nodeConfig.nodes[NODE].nodeVariables[4]).to.equal(104)
   })
 
   it('legacy CBUS node: exactly the old NNLRN/EVLRN/NNULN per EV, nothing else', async function () {

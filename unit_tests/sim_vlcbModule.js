@@ -15,6 +15,7 @@ class simModule {
     this.rejectIndex = options.rejectIndex || null    // an EV index this firmware won't store
     this.writeDelay = options.writeDelay || 0         // ms before WRACK, as a flash write takes
     this.fcuCompatible = (options.fcuCompatible != undefined) ? options.fcuCompatible : true
+    this.numberOfNVs = options.numberOfNVs || 4
     this.table = {}
     this.inLearn = false
     this.evlrnCount = 0
@@ -30,6 +31,16 @@ class simModule {
   receive(msg) {
     this.sent.push(msg)
     switch (msg.mnemonic) {
+      case 'RQNPN':
+        if ((msg.nodeNumber == this.nodeNumber) && (msg.parameterIndex == 6)) {
+          this.reply(cbusLib.encodePARAN(this.nodeNumber, 6, this.numberOfNVs))
+        }
+        break
+      case 'NVRD':
+        if ((msg.nodeNumber == this.nodeNumber) && (msg.nodeVariableIndex >= 1) && (msg.nodeVariableIndex <= this.numberOfNVs)) {
+          this.reply(cbusLib.encodeNVANS(this.nodeNumber, msg.nodeVariableIndex, 100 + msg.nodeVariableIndex))
+        }
+        break
       case 'NNLRN': this.inLearn = (msg.nodeNumber == this.nodeNumber); break
       case 'NNULN': if (msg.nodeNumber == this.nodeNumber) { this.inLearn = false }; break
       case 'MODE':

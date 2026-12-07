@@ -1673,7 +1673,8 @@ describe('mergAdminNode tests', function(){
     mock_messageRouter.messagesIn = []
     let nodeNumber = 1
     node.reset_node(nodeNumber)
-    await waitForCBUSMessages(3)
+    //await waitForCBUSMessages(3)
+    await waitForCBUSMessages(4)    // [KeithB 2026-12-07] + RQNPN 0 to re-read all parameters after the reset
 
     for (let i = 0; i < mock_messageRouter.messagesIn.length; i++) {
       winston.info({message: 'unit_test: messagesIn ' + JSON.stringify(mock_messageRouter.messagesIn[i])});
@@ -1683,6 +1684,8 @@ describe('mergAdminNode tests', function(){
     expect(mock_messageRouter.messagesIn[1].mnemonic).to.equal("RQNPN")
     expect(mock_messageRouter.messagesIn[1].nodeNumber).to.equal(nodeNumber)
     expect(mock_messageRouter.messagesIn[2].mnemonic).to.equal("MODE")
+    expect(mock_messageRouter.messagesIn[3].mnemonic).to.equal("RQNPN")     // [KeithB 2026-12-07]
+    expect(mock_messageRouter.messagesIn[3].parameterIndex).to.equal(0)
     winston.info({message: 'unit_test: END reset_node test'});
   })
 

@@ -1357,6 +1357,11 @@ class cbusAdmin extends EventEmitter {
     try {
       if (!session.cleared) { return false }
       let numberOfEVs = this.nodeConfig.nodes[session.nodeNumber].parameters[5]
+      if (!(numberOfEVs > 0)) {
+        // not known, e.g. straight after a reset MMC hasn't re-read parameter 5: ask the
+        // module, EV#0 holds the number of EVs
+        numberOfEVs = await this.restoreReadEV(session, item.eventIdentifier, 0)
+      }
       let candidates = [item.index + 1, numberOfEVs].filter((i) => (i >= 1) && (i <= numberOfEVs) && (i != item.index))
       candidates = [...new Set(candidates)]
       if (candidates.length == 0) { return false }
@@ -1552,6 +1557,10 @@ class cbusAdmin extends EventEmitter {
           // remove this node from queue as we've had a response
           this.awaitingNodeReset_Queue.splice(index, 1); // 2nd parameter means remove one item only
           this.set_FCU_compatibility()
+          // [KeithB 2026-12-07] the reset cleared every parameter; only a few come back on their
+          // own, so read them all again. Without 5 (EVs) and 6 (NVs) a backup straight after a
+          // restore saved no node variables.
+          this.request_all_node_parameters(nodeNumber)
         }
       }
     }
@@ -1893,6 +1902,17 @@ class cbusAdmin extends EventEmitter {
   //
   async request_all_node_variables(nodeNumber){
     winston.debug({message: name + `:  request_all_node_variables ${nodeNumber}`});
+    // [KeithB 2026-12-07] number of NVs not known (e.g. just after a reset): ask for it first,
+    // rather than reading none and letting a backup be saved without its NVs
+    if ((this.nodeConfig.nodes[nodeNumber] != undefined) && (this.nodeConfig.nodes[nodeNumber].parameters[6] == undefined)) {
+      this.CBUS_Queue.push(cbusLib.encodeRQNPN(nodeNumber, 6))
+      let startTime = Date.now()
+      let waitTime = this.inUnitTest ? 200 : 2000
+      while ((this.nodeConfig.nodes[nodeNumber].parameters[6] == undefined) && (Date.now() < startTime + waitTime)) {
+        await sleep(10)
+      }
+      winston.info({message: name + `: request_all_node_variables: node ${nodeNumber} NV count ${this.nodeConfig.nodes[nodeNumber].parameters[6]}`});
+    }
     // only continue if we know number of node variables
     if (this.nodeConfig.nodes[nodeNumber].parameters[6] != undefined){
       let nodeVariableCount = this.nodeConfig.nodes[nodeNumber].parameters[6]
