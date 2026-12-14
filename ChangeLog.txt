@@ -1,3 +1,7 @@
+MMC Version 0.24.0
+  Changed processorType to firmwareProcessorType (copy of param[9])
+  Changed cpuName to firmwareProcessorName
+
 MMC Version 0.23.3
   Merged PR #188 - Was not running on branches if the branch had a '/' in the name.
   Merged PR #190 - Update workflows to use latest NodeJS.

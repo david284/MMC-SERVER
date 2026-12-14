@@ -995,9 +995,16 @@ class cbusAdmin extends EventEmitter {
       this.nodeConfig.nodes[nodeNumber].learn = (flags & 32) ? true : false
       this.nodeConfig.nodes[nodeNumber].VLCB = (flags & 64) ? true : false
     }
-    this.nodeConfig.nodes[nodeNumber].cpuName = this.merg.cpuName[this.nodeConfig.nodes[nodeNumber].parameters[9]]
     this.nodeConfig.nodes[nodeNumber].interfaceName = this.merg.interfaceName[this.nodeConfig.nodes[nodeNumber].parameters[10]]
-    this.nodeConfig.nodes[nodeNumber].cpuManufacturerName = this.nodeConfig.nodes[nodeNumber].parameters[19]
+    this.nodeConfig.nodes[nodeNumber].cpuManufacturerName = this.merg.cpuManufacturerName[this.nodeConfig.nodes[nodeNumber].parameters[19]]
+    if (this.nodeConfig.nodes[nodeNumber].parameters[19] == 1){
+      // MICROCHIP cpu manufacturer
+      this.nodeConfig.nodes[nodeNumber].cpuDeviceID = utils.decToHex (
+       ( (this.nodeConfig.nodes[nodeNumber].parameters[15] & 0xE0) +
+        (this.nodeConfig.nodes[nodeNumber].parameters[16] << 8))
+        , 8
+      )
+    }
     this.nodeConfig.nodes[nodeNumber].Beta = this.nodeConfig.nodes[nodeNumber].parameters[20]
 
     // ensure moduleIdentifier is created (if params 1 & 3 exist)
@@ -1022,8 +1029,9 @@ class cbusAdmin extends EventEmitter {
     }
       */
     if (this.nodeConfig.nodes[nodeNumber].parameters[9] != undefined){
-      // get & store the processorType
-      this.nodeConfig.nodes[nodeNumber].processorType = this.nodeConfig.nodes[nodeNumber].parameters[9]
+      // get & store the firmwareProcessorType
+      this.nodeConfig.nodes[nodeNumber].firmwareProcessorType = this.nodeConfig.nodes[nodeNumber].parameters[9]
+      this.nodeConfig.nodes[nodeNumber].firmwareProcessorName = this.merg.cpuName[this.nodeConfig.nodes[nodeNumber].parameters[9]]
     }
     // try to get nodeDescriptor, this will check if it needs doing
     this.nodeDescripter_Queue.push(nodeNumber)
@@ -1920,17 +1928,17 @@ class cbusAdmin extends EventEmitter {
         // get the required information
         let moduleIdentifier = this.nodeConfig.nodes[nodeNumber].moduleIdentifier
         let moduleVersion = this.nodeConfig.nodes[nodeNumber].moduleVersion
-        let processorType = this.nodeConfig.nodes[nodeNumber].processorType
+        let firmwareProcessorType = this.nodeConfig.nodes[nodeNumber].firmwareProcessorType
         // can only continue if we have the required information
-        if ((moduleIdentifier != undefined) && (moduleVersion != undefined) && (processorType != undefined)){
+        if ((moduleIdentifier != undefined) && (moduleVersion != undefined) && (firmwareProcessorType != undefined)){
           winston.debug({message: name + `: getNodeDescriptor:
             nodeNumber ${nodeNumber}
             moduleIdentifier ${moduleIdentifier}
             moduleVersion ${moduleVersion}
-            processorType ${processorType}`
+            firmwareProcessorType ${firmwareProcessorType}`
           });
           // ok, information available, so lets go get the file
-          const moduleDescriptor = this.config.getMatchingModuleDescriptorFile(moduleIdentifier, moduleVersion, "P" + processorType)
+          const moduleDescriptor = this.config.getMatchingModuleDescriptorFile(moduleIdentifier, moduleVersion, "P" + firmwareProcessorType)
           // update timestamp here so we don't keep repeating this if the file doesn't exist
           this.nodeConfig.nodes[nodeNumber]['getNodeDescriptorTimeStamp'] = Date.now()
           // now check we did get an actual file
@@ -1946,7 +1954,7 @@ class cbusAdmin extends EventEmitter {
               nodeNumber ${nodeNumber}
               moduleIdentifier ${moduleIdentifier}
               moduleVersion ${moduleVersion}
-              processorType ${processorType}`
+              firmwareProcessorType ${firmwareProcessorType}`
             });
           }
           this.emit('nodeDescriptor', payload);
@@ -1955,7 +1963,7 @@ class cbusAdmin extends EventEmitter {
             nodeNumber ${nodeNumber}
             moduleIdentifier ${moduleIdentifier}
             moduleVersion ${moduleVersion}
-            processorType ${processorType}`
+            firmwareProcessorType ${firmwareProcessorType}`
           });
         }
       } else {
