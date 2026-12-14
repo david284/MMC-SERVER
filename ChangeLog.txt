@@ -1,7 +1,7 @@
 MMC Version 0.24.0
   Changed processorType to firmwareProcessorType (copy of param[9])
   Changed cpuName to firmwareProcessorName
-  Added cpu_definitions for MICROCHIP family processors
+  Added cpu_definitions structure for physical processor ID's (just MICROCHIP at the moment)
   Added cpuDeviceName from cpu_definitions
 
 MMC Version 0.23.3

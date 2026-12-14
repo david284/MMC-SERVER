@@ -997,20 +997,17 @@ class cbusAdmin extends EventEmitter {
     }
     this.nodeConfig.nodes[nodeNumber].interfaceName = this.merg.interfaceName[this.nodeConfig.nodes[nodeNumber].parameters[10]]
     this.nodeConfig.nodes[nodeNumber].cpuManufacturerName = this.merg.cpuManufacturerName[this.nodeConfig.nodes[nodeNumber].parameters[19]]
-    if (this.nodeConfig.nodes[nodeNumber].parameters[19] == 1){
-      // only for MICROCHIP cpu manufacturer
-      if (this.nodeConfig.nodes[nodeNumber].cpuManufacturerName == "MICROCHIP"){
-        this.nodeConfig.nodes[nodeNumber].cpuDeviceID = utils.decToHex (
-        ( (this.nodeConfig.nodes[nodeNumber].parameters[15] & 0xE0) +
-          (this.nodeConfig.nodes[nodeNumber].parameters[16] << 8))
-        , 8
-        )
-        this.nodeConfig.nodes[nodeNumber].cpuDeviceName = utils.getCPUDeviceName(
-          this.config.cpu_devices,
-          this.nodeConfig.nodes[nodeNumber].cpuDeviceID
-        )
-      }
+    if (this.nodeConfig.nodes[nodeNumber].cpuManufacturerName == "MICROCHIP"){
+      this.nodeConfig.nodes[nodeNumber].cpuDeviceID = utils.decToHex (
+      ( (this.nodeConfig.nodes[nodeNumber].parameters[15] & 0xE0) +
+        (this.nodeConfig.nodes[nodeNumber].parameters[16] << 8))
+      , 8
+      )
     }
+    // this will use CPU manufacturer & cpu device ID to get physical cpu name
+    this.nodeConfig.nodes[nodeNumber].cpuDeviceName = utils.getCPUDeviceName(
+      this.config.cpu_devices, this.nodeConfig.nodes[nodeNumber]
+    )
     this.nodeConfig.nodes[nodeNumber].Beta = this.nodeConfig.nodes[nodeNumber].parameters[20]
 
     // ensure moduleIdentifier is created (if params 1 & 3 exist)
