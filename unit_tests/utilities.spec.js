@@ -156,5 +156,21 @@ describe('utilities tests', function(){
     winston.info({message: 'unit_test: END getModuleVersion test'});
   })
 
+  function GetTestCase_getCPUDeviceName() {
+    var arg1, arg2, testCases = [];
+    for (var a = 1; a<= 2; a++) {
+      if (a == 1) {arg1 = "AAAA", arg2 = "test"}
+      if (a == 2) {arg1 = "AAAB", arg2 = undefined}
+      testCases.push({'cpuDeviceID':arg1, 'expectedResult': arg2});
+    }
+    return testCases;
+  }
+
+  itParam('getCPUDeviceName test ${JSON.stringify(value)', GetTestCase_getCPUDeviceName(), function (value) {
+    var response = utils.getCPUDeviceName({"AAAA":"test"}, value.cpuDeviceID)
+    expect(response).to.equal(value.expectedResult)
+  })
+
+
 
 })

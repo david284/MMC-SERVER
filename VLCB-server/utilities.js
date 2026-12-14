@@ -274,3 +274,13 @@ exports.getModuleVersion = function getModuleVersion(node){
   return version
 }
 
+//
+// loooks up CPU name using cpu device ID
+//
+exports.getCPUDeviceName = function getCPUDeviceName(cpu_devices, cpuDeviceID){
+  var cpuDeviceName =""
+  try{
+    cpuDeviceName = cpu_devices[cpuDeviceID]
+  } catch{}
+  return cpuDeviceName
+}

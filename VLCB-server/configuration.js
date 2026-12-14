@@ -75,6 +75,8 @@ class configuration {
     this.systemModuleDescriptorFileList = []
     this.createDirectories(systemDirectory)
     winston.debug({message:  name + ': appSettings: '+ JSON.stringify(this.appSettings)});
+
+    this.cpu_devices = this.readConfigFile("cpu_definitions.json")
 	} // end constructor
 
   //
@@ -880,6 +882,16 @@ class configuration {
   // Other methods
   //-----------------------------------------------------------------------------------------------
   //-----------------------------------------------------------------------------------------------
+
+  // read config file, so use fixed config directory
+  //
+  readConfigFile(file){
+    try{
+      return jsonfile.readFileSync(path.join(this.systemConfigPath, file))
+    } catch{
+      return {}
+    }
+  }
 
 
   // static file, so use fixed location
