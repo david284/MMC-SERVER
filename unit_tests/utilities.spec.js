@@ -156,25 +156,59 @@ describe('utilities tests', function(){
     winston.info({message: 'unit_test: END getModuleVersion test'});
   })
 
-  function GetTestCase_getCPUDeviceName() {
-    var arg1, arg2, arg3, testCases = [];
-    for (var a = 1; a<= 3; a++) {
-      if (a == 1) {arg1 = "AAAA", arg2 = "MICROCHIP", arg3 = "test"}
-      if (a == 2) {arg1 = "AAAB", arg2 = "MICROCHIP", arg3 = undefined}
-      if (a == 3) {arg1 = "AAAA", arg2 = "ARM", arg3 = undefined}
-      testCases.push({'cpuDeviceID':arg1, 'cpuManufacturerName':arg2, 'expectedResult': arg3});
+
+  const cpu_defs = {"MICROCHIP":{
+    "1":{name: "P18F2480", deviceID:"1AE0"},
+    "2":{name: "P18F4480", deviceID:"1AA0"}
+  }}
+
+  function GetTestCase_setCPUName() {
+    var arg1, arg2, arg3, arg4, testCases = [];
+    for (var a = 1; a<= 5; a++) {
+      if (a == 1) {arg1 = "MICROCHIP", arg2 = 0xE0, arg3 = 0x1A, arg4 = "P18F2480"}
+      if (a == 2) {arg1 = "MICROCHIP", arg2 = 0xA0, arg3 = 0x1A, arg4 = "P18F4480"}
+      if (a == 3) {arg1 = "MICROCHIP", arg2 = 0xE5, arg3 = 0x1A, arg4 = "P18F2480"}
+      if (a == 4) {arg1 = "MICROCHIP", arg2 = 0xE0, arg3 = 0x1B, arg4 = undefined}
+      if (a == 5) {arg1 = "ARM", arg2 = 0xE0, arg3 = 0x1A, arg4 = undefined}
+      testCases.push({'cpuManufacturerName':arg1, 'param15':arg2, 'param16':arg3, 'expectedName': arg4});
     }
     return testCases;
   }
 
-  itParam("getCPUDeviceName test ${JSON.stringify(value)}", GetTestCase_getCPUDeviceName(), function (value) {
-  var cpu_devices = {"MICROCHIP":{"AAAA":"test"}}
-    var node = {"cpuManufacturerName":value.cpuManufacturerName}
-    node.cpuDeviceID = value.cpuDeviceID
-    var response = utils.getCPUDeviceName(cpu_devices, node)
-    expect(response).to.equal(value.expectedResult)
+  itParam("set_CPU_name_and_ID test ${JSON.stringify(value)}", GetTestCase_setCPUName(), function (value) {
+    var node = {
+      "cpuManufacturerName":value.cpuManufacturerName,
+      parameters:[]
+      }
+    node.parameters[15] = value.param15
+    node.parameters[16] = value.param16
+    var response = utils.set_CPU_name_and_ID(cpu_defs, node)
+    winston.info({message: `unit_test: node ${JSON.stringify(node)}`});
+    expect(node.cpuDeviceName).to.equal(value.expectedName)
+    //expect(response).to.equal(true)
+    winston.info({message: 'unit_test: END set_CPU_name_and_ID test'});
   })
 
+
+  function GetTestCase_getCPUName() {
+    var arg1, arg2, arg3, arg4, testCases = [];
+    for (var a = 1; a<= 4; a++) {
+      if (a == 1) {arg1 = "00001AE0", arg2 = "MICROCHIP", arg3 = 1, arg4 = "P18F2480"}
+      if (a == 2) {arg1 = "00001AA0", arg2 = "MICROCHIP", arg3 = 2, arg4 = "P18F4480"}
+      if (a == 3) {arg1 = "AAAA", arg2 = "MICROCHIP", arg3 = 3, arg4 = undefined}
+      if (a == 4) {arg1 = "00001AE0", arg2 = "ARM", arg3 = 1, arg4 = undefined}
+      testCases.push({'cpuDeviceID':arg1, 'cpuManufacturerName':arg2, 'cpuType':arg3, 'expectedResult': arg4});
+    }
+    return testCases;
+  }
+
+
+  itParam("get_CPU_name_from_type test ${JSON.stringify(value)}", GetTestCase_getCPUName(), function (value) {
+    var node = {"cpuManufacturerName":value.cpuManufacturerName, cpuType: value.cpuType}
+    //
+    var result = utils.get_CPU_name_from_type(cpu_defs, node)
+    expect (result).to.equal(value.expectedResult)
+  })
 
 
 })

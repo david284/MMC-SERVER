@@ -365,6 +365,46 @@
     "255": "unknown"
   },
 
+  "cpu_defs": {
+    "MICROCHIP":{
+      "1":{"name": "P18F2480", "deviceID":"1AE0"},
+      "2":{"name": "P18F4480", "deviceID":"1AA0"},
+      "3": {"name": "P18F2580", "deviceID":"1AC0"},
+      "4": {"name": "P18F4580", "deviceID":"1A80"},
+      "5": {"name": "P18F2585", "deviceID":"0EE0"},
+      "6": {"name": "P18F4585", "deviceID":"0EA0"},
+      "7": {"name": "P18F2680", "deviceID":""},
+      "8": {"name": "P18F4680", "deviceID":""},
+      "9": {"name": "P18F2682", "deviceID":""},
+      "10": {"name": "P18F4682", "deviceID":""},
+      "11": {"name": "P18F2685", "deviceID":""},
+      "12": {"name": "P18F4685", "deviceID":""},
+      "13": {"name": "P18F25K80", "deviceID":"6180"},
+      "14": {"name": "P18F45K80", "deviceID":"6160"},
+      "15": {"name": "P18F26K80", "deviceID":"6120"},
+      "16": {"name": "P18F46K80", "deviceID":"6100"},
+      "17": {"name": "P18F65K80", "deviceID":"6140"},
+      "18": {"name": "P18F66K80", "deviceID":"60E0"},
+      "19": {"name": "P18F25K83", "deviceID":"6EE0"}, 
+      "20": {"name": "P18F26K83", "deviceID":"6EC0"}, 
+      "21": {"name": "P18F27Q84", "deviceID":"9903"}, 
+      "22": {"name": "P18F47Q84", "deviceID":"9904"}, 
+      "23": {"name": "P18F27Q83", "deviceID":"9909"},
+      "25": {"name": "P18F14K22", "deviceID":"4F20"},
+      "30": {"name": "P32MX534F064", "deviceID":""},
+      "31": {"name": "P32MX564F064", "deviceID":""},
+      "32": {"name": "P32MX564F128", "deviceID":""},
+      "33": {"name": "P32MX575F256", "deviceID":""},
+      "34": {"name": "P32MX575F512", "deviceID":""},
+      "35": {"name": "P32MX764F128", "deviceID":""},
+      "36": {"name": "P32MX775F256", "deviceID":""},
+      "37": {"name": "P32MX775F512", "deviceID":""},
+      "38": {"name": "P32MX795F512", "deviceID":""},
+      "255": {"name": "unknown", "deviceID":""}
+    }
+  },
+
+
   "moduleManufacturerName": {
     "13": "DEVELOPMENT",
     "42": "SHAG",

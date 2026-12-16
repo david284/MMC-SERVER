@@ -3,6 +3,12 @@ MMC Version 0.24.0
   Changed cpuName to firmwareProcessorName
   Added cpu_definitions structure for physical processor ID's (just MICROCHIP at the moment)
   Added cpuDeviceName from cpu_definitions
+  Added set_CPU_name_and_ID & get_CPU_name_from_type
+  Client
+    Tweaked spacing in StartupDialog
+    Updated NodeParameterDialog with physical CPU name
+    Renamed cpu name to Firmware Processor
+    Updated layout of NodeParameterDialog
 
 MMC Version 0.23.3
   Merged PR #188 - Was not running on branches if the branch had a '/' in the name.

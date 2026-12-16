@@ -275,12 +275,55 @@ exports.getModuleVersion = function getModuleVersion(node){
 }
 
 //
-// loooks up CPU name using cpu device ID
+// sets cpu name and device id from params 15 to 16
 //
-exports.getCPUDeviceName = function getCPUDeviceName(cpu_devices, node){
+exports.set_CPU_name_and_ID = function get_CPU_name_from_ID(cpu_defs, node){
+  winston.debug({message: 'set_CPU_name_and_ID'});
+  var result = false
+  var deviceID = undefined
+  if (node.cpuManufacturerName == "MICROCHIP"){
+    deviceID = node.parameters[15] + (node.parameters[16] << 8)
+  }
+  try {
+    if (deviceID != undefined){
+      var deviceID_hex = this.decToHex(deviceID, 4)
+      winston.debug({message: `set_CPU_name_and_ID - deviceID ${deviceID_hex}`});
+      for (const device of Object.keys(cpu_defs[node.cpuManufacturerName])){
+        winston.debug({message: deviceID_hex + ' : ' + cpu_defs[node.cpuManufacturerName][device].deviceID});
+        if (cpu_defs[node.cpuManufacturerName][device].deviceID == deviceID_hex){
+          node.cpuDeviceName = cpu_defs[node.cpuManufacturerName][device].name
+          node.cpuDeviceID = deviceID_hex
+          result = true
+          break
+        }
+      }
+      if (!result){
+        deviceID_hex = this.decToHex(deviceID & 0xFFE0, 4)
+        for (const device of Object.keys(cpu_defs[node.cpuManufacturerName])){
+          winston.debug({message: deviceID_hex + ' : ' + cpu_defs[node.cpuManufacturerName][device].deviceID});
+          if (cpu_defs[node.cpuManufacturerName][device].deviceID == deviceID_hex){
+            node.cpuDeviceName = cpu_defs[node.cpuManufacturerName][device].name
+            node.cpuDeviceID = deviceID_hex
+            result = true
+            break
+          }
+        }
+      }
+    } else {
+      winston.debug({message: `set_CPU_name_and_ID - no device ID`});
+    }
+  } catch{}
+  return result
+}
+
+
+//
+// looks up CPU name using cpu type
+//
+exports.get_CPU_name_from_type = function get_CPU_name_from_type(cpu_defs, node){
   var cpuDeviceName = undefined
   try{
-    cpuDeviceName = cpu_devices[node.cpuManufacturerName][node.cpuDeviceID]
+    cpuDeviceName = cpu_defs[node.cpuManufacturerName][node.cpuType].name  
   } catch{}
   return cpuDeviceName
 }
