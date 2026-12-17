@@ -4,6 +4,7 @@ MMC Version 0.24.0
   Added cpu_definitions structure for physical processor ID's (just MICROCHIP at the moment)
   Added cpuDeviceName from cpu_definitions
   Added set_CPU_name_and_ID & get_CPU_name_from_type
+  Removed cpuName structure (uses cpu_defs now) & added device id's docs
   Client
     Tweaked spacing in StartupDialog
     Updated NodeParameterDialog with physical CPU name

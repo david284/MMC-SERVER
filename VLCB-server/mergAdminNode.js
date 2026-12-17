@@ -1014,18 +1014,11 @@ class cbusAdmin extends EventEmitter {
         this.nodeConfig.nodes[nodeNumber].moduleManufacturerName = this.merg.moduleManufacturerName[this.nodeConfig.nodes[nodeNumber].manufacturerId]
       }
     }
-
     this.nodeConfig.nodes[nodeNumber].moduleVersion = utils.getModuleVersion(this.nodeConfig.nodes[nodeNumber])
-    /*
-    if ((this.nodeConfig.nodes[nodeNumber].parameters[7] != undefined) && (this.nodeConfig.nodes[nodeNumber].parameters[2] != undefined)){
-      // get & store the version
-      this.nodeConfig.nodes[nodeNumber].moduleVersion = this.nodeConfig.nodes[nodeNumber].parameters[7] + String.fromCharCode(this.nodeConfig.nodes[nodeNumber].parameters[2])
-    }
-      */
     if (this.nodeConfig.nodes[nodeNumber].parameters[9] != undefined){
-      // get & store the firmwareProcessorType
+      // get & store the firmwareProcessorType & firmwareProcessorName
       this.nodeConfig.nodes[nodeNumber].firmwareProcessorType = this.nodeConfig.nodes[nodeNumber].parameters[9]
-      this.nodeConfig.nodes[nodeNumber].firmwareProcessorName = this.merg.cpuName[this.nodeConfig.nodes[nodeNumber].parameters[9]]
+      this.nodeConfig.nodes[nodeNumber].firmwareProcessorName = utils.get_CPU_name_from_type(this.merg.cpu_defs, this.nodeConfig.nodes[nodeNumber])
     }
     // try to get nodeDescriptor, this will check if it needs doing
     this.nodeDescripter_Queue.push(nodeNumber)

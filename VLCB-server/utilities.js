@@ -323,7 +323,7 @@ exports.set_CPU_name_and_ID = function get_CPU_name_from_ID(cpu_defs, node){
 exports.get_CPU_name_from_type = function get_CPU_name_from_type(cpu_defs, node){
   var cpuDeviceName = undefined
   try{
-    cpuDeviceName = cpu_defs[node.cpuManufacturerName][node.cpuType].name  
+    cpuDeviceName = cpu_defs[node.cpuManufacturerName][node.firmwareProcessorType].name  
   } catch{}
   return cpuDeviceName
 }

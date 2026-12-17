@@ -204,7 +204,7 @@ describe('utilities tests', function(){
 
 
   itParam("get_CPU_name_from_type test ${JSON.stringify(value)}", GetTestCase_getCPUName(), function (value) {
-    var node = {"cpuManufacturerName":value.cpuManufacturerName, cpuType: value.cpuType}
+    var node = {"cpuManufacturerName":value.cpuManufacturerName, firmwareProcessorType: value.cpuType}
     //
     var result = utils.get_CPU_name_from_type(cpu_defs, node)
     expect (result).to.equal(value.expectedResult)
