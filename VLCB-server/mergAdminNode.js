@@ -1018,7 +1018,11 @@ class cbusAdmin extends EventEmitter {
     if (this.nodeConfig.nodes[nodeNumber].parameters[9] != undefined){
       // get & store the firmwareProcessorType & firmwareProcessorName
       this.nodeConfig.nodes[nodeNumber].firmwareProcessorType = this.nodeConfig.nodes[nodeNumber].parameters[9]
-      this.nodeConfig.nodes[nodeNumber].firmwareProcessorName = utils.get_CPU_name_from_type(this.merg.cpu_defs, this.nodeConfig.nodes[nodeNumber])
+      this.nodeConfig.nodes[nodeNumber].firmwareProcessorName = utils.get_CPU_name_from_type(
+        this.merg.cpu_defs,
+        this.nodeConfig.nodes[nodeNumber].cpuManufacturerName,
+        this.nodeConfig.nodes[nodeNumber].firmwareProcessorType
+      )
     }
     // try to get nodeDescriptor, this will check if it needs doing
     this.nodeDescripter_Queue.push(nodeNumber)

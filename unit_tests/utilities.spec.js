@@ -204,10 +204,12 @@ describe('utilities tests', function(){
 
 
   itParam("get_CPU_name_from_type test ${JSON.stringify(value)}", GetTestCase_getCPUName(), function (value) {
+    winston.info({message: 'unit_test: START get_CPU_name_from_type test'});
     var node = {"cpuManufacturerName":value.cpuManufacturerName, firmwareProcessorType: value.cpuType}
     //
-    var result = utils.get_CPU_name_from_type(cpu_defs, node)
+    var result = utils.get_CPU_name_from_type(cpu_defs, value.cpuManufacturerName, value.cpuType)
     expect (result).to.equal(value.expectedResult)
+    winston.info({message: 'unit_test: END get_CPU_name_from_type test'});
   })
 
 

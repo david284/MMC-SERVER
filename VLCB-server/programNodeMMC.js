@@ -4,7 +4,7 @@ let cbusLib = require('cbuslibrary')
 const EventEmitter = require('events').EventEmitter;
 const utils = require('./../VLCB-server/utilities.js');
 
-const name = 'programNode'
+const className = 'programNode'
 
 //=============================================================================
 //
@@ -89,6 +89,7 @@ class programNode extends EventEmitter  {
   constructor(config) {
     super()
     this.config = config
+    this.merg = config.readMergConfig()
     this.BOOTLOADER_DATA_BLOCKS = {}
     this.ackReceived = false
     this.programState = STATE_NULL
@@ -108,14 +109,14 @@ class programNode extends EventEmitter  {
     // event handler for responses from node
     // in constructor so only one instance created
     this.config.eventBus.on('GRID_CONNECT_RECEIVE', async function (data) {
-      //winston.debug({message: name + `:  GRID_CONNECT_RECEIVE ${data}`})
+      //winston.debug({message: className + `:  GRID_CONNECT_RECEIVE ${data}`})
       let cbusMsg = cbusLib.decode(data)
       try {
         if (cbusMsg.ID_TYPE == "X"){
-          winston.debug({message: name + ': GRID_CONNECT_RECEIVE ' + cbusMsg.text});
+          winston.debug({message: className + ': GRID_CONNECT_RECEIVE ' + cbusMsg.text});
           if (cbusMsg.operation == 'RESPONSE') {
             if (cbusMsg.response == 0) {
-              winston.info({message: name + ': Check NOT OK received: download failed'});
+              winston.info({message: className + ': Check NOT OK received: download failed'});
               this.sendFailureToClient('Check NOT OK received: download failed')
               this.config.writeBootloaderdata("====== download failed ======");
               this.programState = STATE_QUIT
@@ -124,7 +125,7 @@ class programNode extends EventEmitter  {
               this.ackReceived = true
               if (this.programState == STATE_CHECK){
                 this.programState = STATE_FINISH
-                winston.info({message: name + ': Check OK received: Sending reset'});
+                winston.info({message: className + ': Check OK received: Sending reset'});
                 var msg = cbusLib.encode_EXT_PUT_CONTROL('000000', CONTROL_BITS, SPCMD_RESET, 0, 0)
                 await this.transmitCBUS(msg, 80)
                 this.success = true
@@ -137,19 +138,19 @@ class programNode extends EventEmitter  {
               }
             }
             if (cbusMsg.response == 2) {
-              winston.info({message: name + ': BOOT MODE Confirmed received:'});
+              winston.info({message: className + ': BOOT MODE Confirmed received:'});
               if (this.programState != STATE_SEND_DATA){
                 await this.send_bootloader_data(this.COMMAND_FLAGS)
               }
             }
             if (cbusMsg.response == 5) {
               this.ackReceived = true
-              winston.debug({message: name + ': DATA_ACK received'});
+              winston.debug({message: className + ': DATA_ACK received'});
             }
           }
         }
       } catch (err){
-        winston.debug({message: name + ': event handler: ' + err});
+        winston.debug({message: className + ': event handler: ' + err});
       }
     }.bind(this))
 
@@ -189,7 +190,7 @@ class programNode extends EventEmitter  {
   //
   getFirmwareInformation(INTEL_HEX_STRING){
     let data = {"valid":false}
-    winston.debug({message: name + `: getFirmwareInformation: data ${JSON.stringify(data)}`});
+    winston.debug({message: className + `: getFirmwareInformation: data ${JSON.stringify(data)}`});
     try{
       if (this.parseHexFile(INTEL_HEX_STRING)){
         if(this.BOOTLOADER_DATA_BLOCKS[0x820]){
@@ -213,11 +214,17 @@ class programNode extends EventEmitter  {
           data["betaNumber"] = this.BOOTLOADER_DATA_BLOCKS[0x830][3]
         }
         data.valid = true
+        if(data["targetCpuType"]){
+          data["targetCpuName"] = utils.get_CPU_name_from_type(
+            this.merg.cpu_defs, 
+            this.merg.cpuManufacturerName[data["manufacturer"]], 
+            data["targetCpuType"])
+        }
       }    
     } catch (err){
-      winston.error({message: name + `: getFirmwareInformation: ${err}`});    
+      winston.error({message: className + `: getFirmwareInformation: ${err}`});    
     }
-    winston.debug({message: name + `: getFirmwareInformation: return ${JSON.stringify(data)}`});
+    winston.debug({message: className + `: getFirmwareInformation: return ${JSON.stringify(data)}`});
     if (data.valid != true){
       let data = {
         message: "Firmware hex file read failed",
@@ -237,7 +244,7 @@ class programNode extends EventEmitter  {
       + utils.decToHex(this.BOOTLOADER_DATA_BLOCKS[0x828][3],2)
       + utils.decToHex(this.BOOTLOADER_DATA_BLOCKS[0x828][2],2)
     } catch (err){
-      winston.error({message: name + `: getLoadAddress: ${err}`});
+      winston.error({message: className + `: getLoadAddress: ${err}`});
     }
     return value
   }
@@ -301,7 +308,7 @@ class programNode extends EventEmitter  {
 
     } else {
       // failed parseHexFile
-      winston.warn({message: name + ': parseFileHex failed:'});
+      winston.warn({message: className + ': parseFileHex failed:'});
       this.sendFailureToClient('Failed: file parsing failed')
       this.config.writeBootloaderdata('>>>>>> file parsing failed');
       this.programState = STATE_QUIT
@@ -322,13 +329,13 @@ class programNode extends EventEmitter  {
   //
   //
   async send_bootloader_data(FLAGS){
-    winston.info({message: name + `: send_bootloader_data: ${FLAGS}` });
+    winston.info({message: className + `: send_bootloader_data: ${FLAGS}` });
     this.programState = STATE_SEND_DATA
     this.last_block_address = null
 
     // start with SPCMD_INIT_CHK
     var msgData = cbusLib.encode_EXT_PUT_CONTROL('000000', CONTROL_BITS, SPCMD_INIT_CHK, 0, 0)
-    winston.debug({message: name + ': sending SPCMD_INIT_CHK: ' + msgData});
+    winston.debug({message: className + ': sending SPCMD_INIT_CHK: ' + msgData});
     await this.transmitCBUS(msgData, 80)
     
     let loadAddress = parseInt(this.getLoadAddress(), 16)
@@ -349,8 +356,8 @@ class programNode extends EventEmitter  {
     
     // Verify Checksum - send check command
     // 00049272: Send: :X00080004N000000000D034122;
-    winston.info({message: name + ': Sending Check firmware'});
-    winston.info({message: name + ': calculatedHexChecksum ' + this.calculatedHexChecksum });
+    winston.info({message: className + ': Sending Check firmware'});
+    winston.info({message: className + ': calculatedHexChecksum ' + this.calculatedHexChecksum });
 
     this.sendMessageToClient('FIRMWARE: checksum: 0x' + this.calculatedHexChecksum + ' length: ' + this.dataCount)
     this.config.writeBootloaderdata("Calculated checksum: " + this.calculatedHexChecksum);
@@ -453,7 +460,7 @@ class programNode extends EventEmitter  {
       }
     }
 
-    winston.info({message: name + ': parseHexFile: result: ' + result});
+    winston.info({message: className + ': parseHexFile: result: ' + result});
     if (result){
       //winston.info({message: `programNode: parseHexFile: ${JSON.stringify(this.BOOTLOADER_DATA_BLOCKS)}` });
       for (const block in this.BOOTLOADER_DATA_BLOCKS) {
@@ -499,8 +506,8 @@ class programNode extends EventEmitter  {
   {
     if (delay == undefined){ delay = 50}
     this.ackReceived = false  // set to false before writing
-    //winston.debug({message: name + `: CBUS Transmit ${this.TxCount} ${msg}`})
-    winston.debug({message: name + `:  GRID_CONNECT_SEND ${cbusLib.decode(msg).text}`})
+    //winston.debug({message: className + `: CBUS Transmit ${this.TxCount} ${msg}`})
+    winston.debug({message: className + `:  GRID_CONNECT_SEND ${cbusLib.decode(msg).text}`})
     this.config.eventBus.emit ('GRID_CONNECT_SEND', msg)
 
     // need to add a delay between write to the module
@@ -510,7 +517,7 @@ class programNode extends EventEmitter  {
     while (((Date.now() - startTime) < delay) && (this.ackReceived == false)){
       await utils.sleep(0)    // allow task switch (potentially takes a while anyway )
     }       
-    winston.debug({message: name + `: CBUS Transmit time ${(Date.now() - startTime)} msg count ${this.TxCount++}`})
+    winston.debug({message: className + `: CBUS Transmit time ${(Date.now() - startTime)} msg count ${this.TxCount++}`})
   }
 
 
@@ -585,7 +592,7 @@ class programNode extends EventEmitter  {
     }
 
     // ok, line is valid so start processing it
-    winston.debug({message: name + `: READ LINE: line valid ${line}`});
+    winston.debug({message: className + `: READ LINE: line valid ${line}`});
 
     //
     // Area's are used to describe the type of content, and have no effect on addressing

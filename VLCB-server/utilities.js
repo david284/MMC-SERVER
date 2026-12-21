@@ -319,15 +319,19 @@ exports.set_CPU_name_and_ID = function get_CPU_name_from_ID(cpu_defs, node){
 
 //
 // looks up CPU name using cpu type
+// uses discrete cpuManufacturerName & firmwareProcessorType so can be used for
+// both nodes & firmware files
 //
-exports.get_CPU_name_from_type = function get_CPU_name_from_type(cpu_defs, node){
+exports.get_CPU_name_from_type = function get_CPU_name_from_type(cpu_defs, cpuManufacturerName, processorType){
+  winston.debug({message: `get_CPU_name_from_type ${cpuManufacturerName} ${processorType}`});
   var cpuDeviceName = undefined
   try{
-    if (node.cpuManufacturerName == undefined){
-      cpuDeviceName = cpu_defs["MICROCHIP"][node.firmwareProcessorType].name  
+    if (cpuManufacturerName == undefined){
+      cpuDeviceName = cpu_defs["MICROCHIP"][processorType].name  
     } else {
-      cpuDeviceName = cpu_defs[node.cpuManufacturerName][node.firmwareProcessorType].name
+      cpuDeviceName = cpu_defs[cpuManufacturerName][processorType].name
     }
   } catch{}
+  winston.debug({message: `get_CPU_name_from_type ${cpuDeviceName}`});
   return cpuDeviceName
 }
