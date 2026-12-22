@@ -277,7 +277,7 @@ exports.getModuleVersion = function getModuleVersion(node){
 //
 // sets cpu name and device id from params 15 to 16
 //
-exports.set_CPU_name_and_ID = function get_CPU_name_from_ID(cpu_defs, node){
+exports.set_CPU_name_and_ID = function set_CPU_name_from_ID(cpu_defs, node){
   winston.debug({message: 'set_CPU_name_and_ID'});
   var result = false
   var deviceID = undefined
@@ -293,6 +293,7 @@ exports.set_CPU_name_and_ID = function get_CPU_name_from_ID(cpu_defs, node){
         if (cpu_defs[node.cpuManufacturerName][device].deviceID == deviceID_hex){
           node.cpuDeviceName = cpu_defs[node.cpuManufacturerName][device].name
           node.cpuDeviceID = deviceID_hex
+          node.cpuDeviceType = device
           result = true
           break
         }
@@ -304,6 +305,7 @@ exports.set_CPU_name_and_ID = function get_CPU_name_from_ID(cpu_defs, node){
           if (cpu_defs[node.cpuManufacturerName][device].deviceID == deviceID_hex){
             node.cpuDeviceName = cpu_defs[node.cpuManufacturerName][device].name
             node.cpuDeviceID = deviceID_hex
+            node.cpuDeviceType = device
             result = true
             break
           }
