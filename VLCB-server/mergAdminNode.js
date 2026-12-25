@@ -1911,12 +1911,15 @@ class cbusAdmin extends EventEmitter {
 
   //
   // gets a module descriptor for this node
-  // needs to check that required information is available
+  // needs to check that required information is available, as this function may be called
+  // before all the relevent info has been received
+  // so first check expected info is present, then proceed to ge the file
   //
   getNodeDescriptor(nodeNumber){
     try{
       if (this.nodeConfig.nodes[nodeNumber]){
         // get the required information
+        let infoValid = false         // assume it not there to begin with
         let moduleIdentifier = this.nodeConfig.nodes[nodeNumber].moduleIdentifier
         let moduleVersion = this.nodeConfig.nodes[nodeNumber].moduleVersion
         let firmwareProcessorType = this.nodeConfig.nodes[nodeNumber].firmwareProcessorType
@@ -1928,6 +1931,12 @@ class cbusAdmin extends EventEmitter {
             moduleVersion ${moduleVersion}
             firmwareProcessorType ${firmwareProcessorType}`
           });
+          infoValid = true
+        }
+
+        // ok, do second half only if information present
+        //
+        if (infoValid){
           // ok, information available, so lets go get the file
           const moduleDescriptor = this.config.getMatchingModuleDescriptorFile(moduleIdentifier, moduleVersion, "P" + firmwareProcessorType)
           // update timestamp here so we don't keep repeating this if the file doesn't exist
@@ -1937,6 +1946,7 @@ class cbusAdmin extends EventEmitter {
           if (moduleDescriptor){
             this.nodeDescriptors[nodeNumber] = moduleDescriptor
             this.nodeConfig.nodes[nodeNumber]['moduleDescriptorFilename'] = moduleDescriptor.moduleDescriptorFilename
+            this.nodeConfig.nodes[nodeNumber]['moduleDescriptorLocation'] = moduleDescriptor.moduleDescriptorLocation
             this.config.writeNodeDescriptors(this.nodeDescriptors)
             winston.info({message: name +`: getNodeDescriptor: loaded file: node ${nodeNumber} file ${moduleDescriptor.moduleDescriptorFilename}`});
             payload = {[nodeNumber]:moduleDescriptor}
@@ -1963,6 +1973,7 @@ class cbusAdmin extends EventEmitter {
     } catch (err){
       winston.error({message: name + `: getNodeDescriptor: node ${nodeNumber} ${err}` });              
     }
+    return this.nodeConfig.nodes[nodeNumber]
   }
 
   dispose(){
@@ -1972,7 +1983,6 @@ class cbusAdmin extends EventEmitter {
     this.intervalHandles = []
     this.config.eventBus.removeListener('GRID_CONNECT_RECEIVE', this.gridConnectReceiveHandler)
   }
-
 };
 
 function sleep(ms) {

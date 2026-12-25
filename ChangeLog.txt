@@ -6,6 +6,7 @@ MMC Version 0.24.0
   Added set_CPU_name_and_ID & get_CPU_name_from_type
   Removed cpuName structure (uses cpu_defs now) & added device id's docs
   Added cpuDeviceType to node structure
+  Added getNodeDescriptor test & test-utilities file
   Client
     Tweaked spacing in StartupDialog
     Updated NodeParameterDialog with physical CPU name

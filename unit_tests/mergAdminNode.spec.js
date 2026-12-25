@@ -3,6 +3,7 @@ winston.info({message: 'FILE: mergAdminNode.spec.js'});
 const path = require('path');
 const expect = require('chai').expect;
 const itParam = require('mocha-param');
+const test_utils = require("./test-utilities.js")
 
 const cbusLib = require('cbuslibrary')
 const utils = require('./../VLCB-server/utilities.js');
@@ -34,15 +35,8 @@ node.on('nodeTraffic', function (data) {
   //winston.debug({message: `mergAdminNode test: nodeTraffic:  ${JSON.stringify(data)}`})
 })
 
-/*
-config.eventBus.on('GRID_CONNECT_RECEIVE', async function (data) {
-  winston.info({message: `unit_test:  GRID_CONNECT_RECEIVE ${data}`})
-})
-*/
-
 
 describe('mergAdminNode tests', function(){
-
 
 	before(async function() {
 		winston.info({message: ' '});
@@ -54,7 +48,8 @@ describe('mergAdminNode tests', function(){
     await utils.sleep(100)    
 
     node.inUnitTest = true
-
+    //
+    test_utils.create_test_MDF_files(config)
 	});
 
 	beforeEach(function() {
@@ -1691,6 +1686,55 @@ describe('mergAdminNode tests', function(){
     winston.info({message: 'unit_test: END reset_node test'});
   })
 
+
+
+    function GetTestCase_MDF() {
+    var arg1, arg2, arg3, arg4, arg5, testCases = [];
+    for (var a = 1; a<= 7; a++) {
+      // complete match
+      if (a == 1) {arg1 = "YYYY", arg2 = "1a", arg3 = "11", arg4 = "MDFTEST-YYYY-1a--P11.json", arg5 = "USER"}
+      // filename, no processorType
+      if (a == 2) {arg1 = "YYYY", arg2 = "1b", arg3 = "", arg4 = "MDFTEST-YYYY-1b.json", arg5 = "USER"}
+      // filename, no processorType - version case wrong
+      if (a == 3) {arg1 = "YYYY", arg2 = "1B", arg3 = "13", arg4 = "MDFTEST-YYYY-1b.json", arg5 = "USER"}
+      // processor type lower case processor
+      if (a == 4) {arg1 = "YYYY", arg2 = "1c", arg3 = "11", arg4 = "MDFTEST-YYYY-1c--p11.json", arg5 = "USER"}
+      // processor type lower case p - version case wrong
+      if (a == 4) {arg1 = "YYYY", arg2 = "1C", arg3 = "11", arg4 = "MDFTEST-YYYY-1c--p11.json", arg5 = "USER"}
+      // processor type lower case p - version case wrong, system only
+      if (a == 5) {arg1 = "YYYY", arg2 = "2A", arg3 = "11", arg4 = "MDFTEST-YYYY-2a--p11.json", arg5 = "SYSTEM"}
+      // wrong processor type, system only
+      if (a == 6) {arg1 = "YYYY", arg2 = "2a", arg3 = "31", arg4 = "MDFTEST-YYYY-2a.json", arg5 = "SYSTEM"}
+      // no file found
+      if (a == 7) {arg1 = "YYYY", arg2 = "9u", arg3 = "13", arg4 = undefined}
+      testCases.push({'moduleIdentifier':arg1, 'version':arg2, 'processorType':arg3, 'result':arg4, "location":arg5});
+    }
+    return testCases;
+  }
+
+
+  //
+  //
+  //
+  itParam("getNodeDescriptor test ${JSON.stringify(value)}", GetTestCase_MDF(), async function (value) {
+    winston.info({message: 'unit_test: BEGIN getNodeDescriptor test: ' + JSON.stringify(value) });
+    node.nodeConfig.nodes={}
+    node.createNodeConfig(1)
+    node.nodeConfig.nodes[1].moduleIdentifier = value.moduleIdentifier
+    node.nodeConfig.nodes[1].moduleVersion = value.version
+    node.nodeConfig.nodes[1].firmwareProcessorType = value.processorType
+    const result = node.getNodeDescriptor(1);
+    winston.info({message: 'result: ' + JSON.stringify(result)})
+    if (value.result != undefined){
+      expect(result.moduleDescriptorFilename).to.equal(value.result)
+      expect(result.moduleDescriptorLocation).to.equal(value.location)
+    } else {
+      // not expecting a result for this test
+      expect(result.moduleDescriptorFilename).to.equal(undefined)
+    }
+    winston.info({message: 'unit_test: END getNodeDescriptor test'});
+
+  })
 
 
 

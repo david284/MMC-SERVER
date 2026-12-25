@@ -839,7 +839,10 @@ class configuration {
     // ok, if we have actually found a matching file,then read it
     var moduleDescriptor
     if (fileName != undefined) {
+      winston.debug({message: className + `: getMatchingModuleDescriptorFile: filename ${fileName}`})
       moduleDescriptor = this.getMDF(location, fileName)
+    } else {
+      winston.debug({message: className + `: getMatchingModuleDescriptorFile: filename undefined`})
     }
     return moduleDescriptor
   }
