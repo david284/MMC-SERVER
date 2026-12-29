@@ -12,6 +12,8 @@ MMC Version 0.24.0
     Updated NodeParameterDialog with physical CPU name
     Renamed cpu name to Firmware Processor
     Updated layout of NodeParameterDialog
+    Changed ProgramNodeDialog to display and use processor names for node cpu & file cpu matching
+    Added cpuDeviceType & updated relevent dialogs
 
 MMC Version 0.23.3
   Merged PR #188 - Was not running on branches if the branch had a '/' in the name.
