@@ -15,6 +15,7 @@ MMC Version 0.24.0
     Changed ProgramNodeDialog to display and use processor names for node cpu & file cpu matching
     Added cpuDeviceType & updated relevent dialogs
     Added Firmware processor info to MFD Dialog & updated text
+    Changed backup timeout from 5 to 10 minutes
 
 MMC Version 0.23.3
   Merged PR #188 - Was not running on branches if the branch had a '/' in the name.
