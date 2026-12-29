@@ -1922,14 +1922,19 @@ class cbusAdmin extends EventEmitter {
         let infoValid = false         // assume it not there to begin with
         let moduleIdentifier = this.nodeConfig.nodes[nodeNumber].moduleIdentifier
         let moduleVersion = this.nodeConfig.nodes[nodeNumber].moduleVersion
-        let firmwareProcessorType = this.nodeConfig.nodes[nodeNumber].firmwareProcessorType
+        // need to see if we have processor type
+        let ProcessorType = this.nodeConfig.nodes[nodeNumber].firmwareProcessorType
+        // get type based on specific cpu device ID if it exists
+        if(this.nodeConfig.nodes[nodeNumber].cpuDeviceType != undefined){
+          ProcessorType = this.nodeConfig.nodes[nodeNumber].cpuDeviceType
+        }
         // can only continue if we have the required information
-        if ((moduleIdentifier != undefined) && (moduleVersion != undefined) && (firmwareProcessorType != undefined)){
+        if ((moduleIdentifier != undefined) && (moduleVersion != undefined) && (ProcessorType != undefined)){
           winston.debug({message: name + `: getNodeDescriptor:
             nodeNumber ${nodeNumber}
             moduleIdentifier ${moduleIdentifier}
             moduleVersion ${moduleVersion}
-            firmwareProcessorType ${firmwareProcessorType}`
+            ProcessorType ${ProcessorType}`
           });
           infoValid = true
         }
@@ -1938,7 +1943,7 @@ class cbusAdmin extends EventEmitter {
         //
         if (infoValid){
           // ok, information available, so lets go get the file
-          const moduleDescriptor = this.config.getMatchingModuleDescriptorFile(moduleIdentifier, moduleVersion, "P" + firmwareProcessorType)
+          const moduleDescriptor = this.config.getMatchingModuleDescriptorFile(moduleIdentifier, moduleVersion, "P" + ProcessorType)
           // update timestamp here so we don't keep repeating this if the file doesn't exist
           this.nodeConfig.nodes[nodeNumber]['getNodeDescriptorTimeStamp'] = Date.now()
           // now check we did get an actual file
@@ -1955,7 +1960,7 @@ class cbusAdmin extends EventEmitter {
               nodeNumber ${nodeNumber}
               moduleIdentifier ${moduleIdentifier}
               moduleVersion ${moduleVersion}
-              firmwareProcessorType ${firmwareProcessorType}`
+              ProcessorType ${ProcessorType}`
             });
           }
           this.emit('nodeDescriptor', payload);
@@ -1964,7 +1969,7 @@ class cbusAdmin extends EventEmitter {
             nodeNumber ${nodeNumber}
             moduleIdentifier ${moduleIdentifier}
             moduleVersion ${moduleVersion}
-            firmwareProcessorType ${firmwareProcessorType}`
+            ProcessorType ${ProcessorType}`
           });
         }
       } else {

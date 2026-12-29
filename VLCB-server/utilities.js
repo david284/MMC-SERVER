@@ -278,18 +278,18 @@ exports.getModuleVersion = function getModuleVersion(node){
 // sets cpu name and device id from params 15 to 16
 //
 exports.set_CPU_name_and_ID = function set_CPU_name_from_ID(cpu_defs, node){
-  winston.debug({message: 'set_CPU_name_and_ID'});
+  winston.debug({message: `set_CPU_name_and_ID - ${node.cpuManufacturerName}`});
   var result = false
   var deviceID = undefined
+  var deviceID_hex = undefined
   if (node.cpuManufacturerName == "MICROCHIP"){
     deviceID = node.parameters[15] + (node.parameters[16] << 8)
+    deviceID_hex = this.decToHex(deviceID, 4)
+    winston.debug({message: `set_CPU_name_and_ID - ${node.cpuManufacturerName} deviceID ${deviceID_hex}`});
   }
   try {
     if (deviceID != undefined){
-      var deviceID_hex = this.decToHex(deviceID, 4)
-      winston.debug({message: `set_CPU_name_and_ID - deviceID ${deviceID_hex}`});
       for (const device of Object.keys(cpu_defs[node.cpuManufacturerName])){
-        winston.debug({message: deviceID_hex + ' : ' + cpu_defs[node.cpuManufacturerName][device].deviceID});
         if (cpu_defs[node.cpuManufacturerName][device].deviceID == deviceID_hex){
           node.cpuDeviceName = cpu_defs[node.cpuManufacturerName][device].name
           node.cpuDeviceID = deviceID_hex
@@ -299,9 +299,9 @@ exports.set_CPU_name_and_ID = function set_CPU_name_from_ID(cpu_defs, node){
         }
       }
       if (!result){
+        // redo deviceID_hex with masking
         deviceID_hex = this.decToHex(deviceID & 0xFFE0, 4)
         for (const device of Object.keys(cpu_defs[node.cpuManufacturerName])){
-          winston.debug({message: deviceID_hex + ' : ' + cpu_defs[node.cpuManufacturerName][device].deviceID});
           if (cpu_defs[node.cpuManufacturerName][device].deviceID == deviceID_hex){
             node.cpuDeviceName = cpu_defs[node.cpuManufacturerName][device].name
             node.cpuDeviceID = deviceID_hex
@@ -310,6 +310,11 @@ exports.set_CPU_name_and_ID = function set_CPU_name_from_ID(cpu_defs, node){
             break
           }
         }
+      }
+      if (result){
+        winston.debug({message: `set_CPU_name_and_ID - matched to ${node.cpuDeviceType} ${node.cpuDeviceName}` });
+      } else {
+        winston.debug({message: `set_CPU_name_and_ID - no match to ${deviceID_hex}` });
       }
     } else {
       winston.debug({message: `set_CPU_name_and_ID - no device ID`});
