@@ -17,6 +17,7 @@ MMC Version 0.24.0
     Added Firmware processor info to MFD Dialog & updated text
     Changed backup timeout from 5 to 10 minutes
     Adjusted dialog sizes in MFDDialog.vue
+    Merge pull request #24 from SvenRosvall/FixCaseTypos
 
 MMC Version 0.23.3
   Merged PR #188 - Was not running on branches if the branch had a '/' in the name.
