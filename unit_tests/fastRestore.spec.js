@@ -2,7 +2,6 @@ const winston = require('./config/winston_test.js')
 winston.info({message: 'FILE: fastRestore.spec.js'});
 const path = require('path');
 const expect = require('chai').expect;
-const cbusLib = require('cbuslibrary')
 const utils = require('./../VLCB-server/utilities.js');
 
 // [KeithB 2026-12-07] restore tests against a simulated module. Each test drives the admin
