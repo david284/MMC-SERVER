@@ -1441,9 +1441,9 @@ describe('mergAdminNode tests', function(){
       // first test, legacy CBUS, expect one by one REVAL/NEVAL, preceeded by NERD
       if (a == 1) {arg1 = 1, arg2=false, arg3 = true, arg4 = 14} // vlcb = false, FCU_Compatability = true
       // 2nd test, VLCB, but one by one REQEV/EVANS
-      if (a == 2) {arg1 = 1, arg2=true, arg3 = true, arg4 = 20} // vlcb = true, FCU_Compatability = true
+      if (a == 2) {arg1 = 1, arg2=true, arg3 = true, arg4 = 10} // vlcb = true, FCU_Compatability = true - one NNLRN/NNULN pair for the whole walk
       // 3rd test
-      if (a == 3) {arg1 = 1, arg2=true, arg3 = false, arg4 = 14} // vlcb = true, FCU_Compatability = false
+      if (a == 3) {arg1 = 1, arg2=true, arg3 = false, arg4 = 12} // vlcb = true, FCU_Compatability = false - one NNLRN/NNULN pair for the whole walk
       testCases.push({'nodeNumber':arg1, 'VLCB':arg2, "FCU_Compatability":arg3, "count":arg4});
     }
     return testCases;
@@ -1673,7 +1673,8 @@ describe('mergAdminNode tests', function(){
     mock_messageRouter.messagesIn = []
     let nodeNumber = 1
     node.reset_node(nodeNumber)
-    await waitForCBUSMessages(3)
+    //await waitForCBUSMessages(3)
+    await waitForCBUSMessages(4)    // [KeithB 2026-12-07] + RQNPN 0 to re-read all parameters after the reset
 
     for (let i = 0; i < mock_messageRouter.messagesIn.length; i++) {
       winston.info({message: 'unit_test: messagesIn ' + JSON.stringify(mock_messageRouter.messagesIn[i])});
@@ -1683,6 +1684,8 @@ describe('mergAdminNode tests', function(){
     expect(mock_messageRouter.messagesIn[1].mnemonic).to.equal("RQNPN")
     expect(mock_messageRouter.messagesIn[1].nodeNumber).to.equal(nodeNumber)
     expect(mock_messageRouter.messagesIn[2].mnemonic).to.equal("MODE")
+    expect(mock_messageRouter.messagesIn[3].mnemonic).to.equal("RQNPN")     // [KeithB 2026-12-07]
+    expect(mock_messageRouter.messagesIn[3].parameterIndex).to.equal(0)
     winston.info({message: 'unit_test: END reset_node test'});
   })
 
